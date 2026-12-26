@@ -1,0 +1,7 @@
+{
+  "appId": "com.example.thursdaygame",
+  "appName": "The Thursday Game",
+  "webDir": "dist",
+  "backgroundColor": "#150d09",
+  "ios": { "contentInset": "never" }
+}
