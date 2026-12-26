@@ -23,7 +23,6 @@ export function createTable(app, venue, cast) {
   };
   let snap = null;
   let raiseTo = 0;
-  let leaving = false;
   let ended = false;
   let counted = -1; // last hand already written into the history
   let shownHand = -1;
@@ -35,7 +34,7 @@ export function createTable(app, venue, cast) {
     blinds: h("div", { class: "tbl__blinds" }),
     speed: h("button", { class: "round round--text", type: "button", "aria-label": "Table speed", onclick: cycleSpeed }),
     helper: iconButton("help", "Hand helper", toggleHelper),
-    leave: h("button", { class: "tbl__leave", type: "button", onclick: onLeave }),
+    leave: h("button", { class: "tbl__leave", type: "button", onclick: onLeave }, "Cash out"),
     board: h("div", { class: "board" }),
     pot: h("div", { class: "pot" }),
     note: h("div", { class: "note", role: "status" }),
@@ -86,22 +85,28 @@ export function createTable(app, venue, cast) {
     el.speed.textContent = SPEEDS.find(([k]) => k === state.speed)?.[1] ?? "1×";
     el.helper.classList.toggle("round--on", state.helper);
     el.helper.setAttribute("aria-pressed", String(state.helper));
-    const between = snap && (snap.awaiting === "next" || snap.awaiting === "finished");
-    el.leave.textContent = between ? "Cash out" : leaving ? "Leaving…" : "Cash out";
-    el.leave.classList.toggle("tbl__leave--set", leaving);
   }
+  /** The hand is decided even if its last cards are still being turned over. */
+  const decided = () => snap.tournament.handsPlayed >= snap.tournament.hand.handNumber;
+  /** Getting up works at any moment. Chips already in an unfinished pot stay behind, and we say so first. */
   function onLeave() {
-    if (snap?.awaiting === "next") return confirmLeave();
-    leaving = !leaving;
-    app.toast(leaving ? "You'll cash out when this hand is over." : "Staying put.");
-    paintTools();
-  }
-  function confirmLeave() {
-    const chips = snap.tournament.stacks[HUMAN];
+    if (ended || !snap) return;
+    // Mid-reveal: turn the rest over now, so nobody is asked to leave before seeing how it ends.
+    for (let i = 0; i < 40 && decided() && snap.awaiting === "bot"; i++) ctl.skipThinking();
+    const me = snap.tournament.hand.seats[HUMAN];
+    const over = decided();
+    const chips = over ? snap.tournament.stacks[HUMAN] : me.stack;
+    if (over && chips === 0) return finish(0);
+    if (!over && me.allIn) return app.toast("You're all in. The cards have to finish this one.");
+    const behind = !over && !me.folded ? me.committed : 0;
     const d = chips - night.buyIn;
+    const tally = d === 0 ? "That's what you came in with." : d > 0 ? `That's ${money(d)} better than you came in.` : `That's ${money(-d)} less than you came in with.`;
+    ctl.setPaused(true);
     ask(app.root, {
-      title: `Walk out with ${money(chips)}?`, body: d === 0 ? "That's what you came in with." : d > 0 ? `That's ${money(d)} better than you came in.` : `That's ${money(-d)} less than you came in with.`,
-      yes: "Cash out", no: "Keep playing", tone: "amber", onYes: () => finish(chips),
+      title: `Walk out with ${money(chips)}?`,
+      body: behind > 0 ? `You'll fold this hand and leave the ${money(behind)} you put in the pot. ${tally}` : tally,
+      yes: behind > 0 ? "Fold and leave" : "Cash out", no: "Keep playing", tone: "amber",
+      onYes: () => finish(chips), onClose: () => ctl.setPaused(false),
     });
   }
   function act(a) {
@@ -237,7 +242,6 @@ export function createTable(app, venue, cast) {
     const chips = snap.tournament.stacks[HUMAN];
     if (chips === 0) return el.acts.replaceChildren(gel("Get up from the table", () => finish(0), { tone: "red", cls: "gel--big" }));
     if (awaiting === "finished") return el.acts.replaceChildren(gel(`Take it all, ${money(chips)}`, () => finish(chips), { tone: "leaf", cls: "gel--big" }));
-    if (leaving) return finish(chips);
     el.acts.replaceChildren(gel("Next hand", () => ctl.nextHand(), { tone: "aqua", cls: "gel--big" }));
   }
 

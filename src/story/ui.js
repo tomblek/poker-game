@@ -92,11 +92,11 @@ export function sheet(root, content, { onClose, label, tall } = {}) {
 }
 export const closeSheet = () => openSheet?.close();
 
-export function ask(root, { title, body, yes, no = "Never mind", tone = "red", onYes }) {
+export function ask(root, { title, body, yes, no = "Never mind", tone = "red", onYes, onClose }) {
   const s = sheet(root, [
     h("h2", { class: "sheet__title" }, title), body ? h("p", { class: "sheet__body" }, body) : null,
     h("div", { class: "row" }, gel(no, () => s.close(), { tone: "smoke" }), gel(yes, () => (s.close(), onYes()), { tone })),
-  ], { label: title });
+  ], { label: title, onClose });
   return s;
 }
 
